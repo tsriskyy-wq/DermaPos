@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DermaPOS</title>
+<style>
+:root{--ac:#0f766e;--ac2:#14b8a6;--bg:#f3f6f6;--card:#fff;--tx:#1f2937;--mu:#6b7280;--bd:#e5e7eb;--red:#dc2626;--org:#d97706;--grn:#16a34a}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx);font-size:14px}
+.layout{display:flex;min-height:100vh}
+nav{width:210px;background:#0b3b38;color:#fff;padding:16px 10px;flex-shrink:0}
+nav h1{font-size:18px;margin:0 8px 16px}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;color:#cfe9e6;padding:10px 12px;border-radius:8px;font-size:14px;cursor:pointer;margin-bottom:2px}
+nav button:hover{background:#115e59}
+nav button.on{background:var(--ac2);color:#06302d;font-weight:600}
+main{flex:1;padding:20px;min-width:0}
+h2{margin:0 0 14px;font-size:20px}
+h3{margin:0 0 10px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}
+.stat small{color:var(--mu);display:block;margin-bottom:4px}
+.stat b{font-size:20px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;background:#fff;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--ac2);border-color:transparent}
+label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}
+button.b{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:14px;cursor:pointer}
+button.b:hover{background:#115e59}
+button.b.g{background:#e5e7eb;color:var(--tx)}
+button.b.r{background:var(--red)}
+button.b.sm{padding:5px 9px;font-size:12px}
+button.b:disabled{opacity:.5;cursor:not-allowed}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--bd);vertical-align:middle}
+th{font-size:12px;color:var(--mu);font-weight:600;white-space:nowrap}
+.tw{overflow-x:auto}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.bg-r{background:#fee2e2;color:var(--red)}.bg-o{background:#fef3c7;color:var(--org)}.bg-g{background:#dcfce7;color:var(--grn)}.bg-x{background:#e5e7eb;color:#4b5563}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.row>*{flex:1;min-width:130px}
+.row>.auto{flex:0 0 auto;min-width:0}
+.pos{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:9px;border:1px solid var(--bd);border-radius:8px;margin-top:8px;cursor:pointer}
+.item:hover{background:#f0fdfa}
+.item.dis{opacity:.45;cursor:not-allowed}
+.item small{color:var(--mu)}
+.cl{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--bd)}
+.cl .n{flex:1}
+.cl input{width:60px;padding:5px;text-align:center}
+.tot{display:flex;justify-content:space-between;padding:4px 0}
+.tot.big{font-size:18px;font-weight:700;border-top:2px solid var(--bd);margin-top:6px;padding-top:8px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;padding:20px;overflow:auto;z-index:9}
+#modal .box{background:#fff;border-radius:12px;padding:18px;width:100%;max-width:560px}
+.mu{color:var(--mu)}
+.right{text-align:right}
+@media(max-width:800px){.layout{flex-direction:column}nav{width:100%;display:flex;overflow-x:auto;padding:8px;gap:4px}nav h1{display:none}nav button{white-space:nowrap;width:auto;margin:0}.pos{grid-template-columns:1fr}main{padding:12px}}
+@media print{body *{visibility:hidden}#printArea,#printArea *{visibility:visible}#printArea{position:absolute;left:0;top:0;width:100%}#modal{background:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"><div class="box" id="mbox"></div></div>
+
+<script>
+/* ---------- data ---------- */
+const KEY='dermapos_v1';
+function fmtDate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const today=()=>fmtDate(new Date());
+function addDays(n){const d=new Date();d.setDate(d.getDate()+n);return fmtDate(d)}
+function daysTo(d){if(!d)return 99999;const a=new Date(d+'T00:00:00'),b=new Date(today()+'T00:00:00');return Math.round((a-b)/864e5)}
+function defaults(){return{products:[],sales:[],purchases:[],settings:{shop:'My Derma Shop',phone:'',address:'',inv:1,expiryDays:90}}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.products)return Object.assign(defaults(),d)}catch(e){}return defaults()}
+let db=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Could not save data: '+e.message)}}
+const $=s=>document.querySelector(s);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const money=n=>'৳'+(Math.round((n||0)*100)/100).toLocaleString('en-US');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sum=(a,f)=>a.reduce((t,x)=>t+(+f(x)||0),0);
+const validSales=()=>db.sales.filter(s=>s.status!=='void');
+const profitOf=s=>sum(s.items,i=>(i.price-i.cost)*i.qty)-s.disc;
+const METHODS=['Cash','bKash','Card','Bank Transfer'];
+const CATS=['Cleanser','Moisturizer','Sunscreen','Acne Treatment','Serum','Anti-aging','Medicated Cream','Hair & Scalp','Lip Care','Other'];
+const SKIN=['All','Oily','Dry','Combination','Sensitive','Acne-prone'];
+
+/* ---------- ui helpers ---------- */
+function showModal(h){$('#mbox').innerHTML=h;$('#modal').style.display='flex'}
+function closeModal(){$('#modal').style.display='none'}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function csv(rows){return rows.map(r=>r.map(c=>{c=String(c==null?'':c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')).join('\n')}
+function expBadge(d){if(!d)return '<span class="badge bg-x">no expiry</span>';const n=daysTo(d);if(n<0)return `<span class="badge bg-r">Expired ${esc(d)}</span>`;if(n<=db.settings.expiryDays)return `<span class="badge bg-o">${esc(d)} (${n}d)</span>`;return `<span class="badge bg-g">${esc(d)}</span>`}
+function stockBadge(p){if(p.stock<=0)return '<span class="badge bg-r">Out</span>';if(p.stock<=p.reorder)return `<span class="badge bg-o">${p.stock} low</span>`;return `<span class="badge bg-g">${p.stock}</span>`}
+
+/* ---------- state ---------- */
+let view='dashboard';
+let cart=[];
+let pos={disc:'',name:'',phone:'',method:'Cash',txn:'',paid:''};
+let prodQ='',prodF='all';
+let salesF={from:fmtDate(new Date(new Date().getFullYear(),new Date().getMonth(),1)),to:today(),q:''};
+let rep={from:fmtDate(new Date(new Date().getFullYear(),new Date().getMonth(),1)),to:today()};
+const views={},after={};
+
+const NAV=[['dashboard','Dashboard'],['pos','Billing (POS)'],['products','Products'],['stockin','Stock In'],['sales','Sales'],['customers','Customers'],['reports','Reports & Settings']];
+function go(v){view=v;render()}
+function render(){
+  $('#app').innerHTML=`<div class="layout"><nav><h1>🧴 DermaPOS</h1>${NAV.map(n=>`<button class="${view===n[0]?'on':''}" onclick="go('${n[0]}')">${n[1]}</button>`).join('')}</nav><main>${views[view]()}</main></div>`;
+  if(after[view])after[view]();
+}
+
+/* ---------- dashboard ---------- */
+views.dashboard=()=>{
+  const t=today(),ss=validSales().filter(s=>s.date===t);
+  const rev=sum(ss,s=>s.total),profit=sum(ss,profitOf);
+  const byM={};ss.forEach(s=>byM[s.method]=(byM[s.method]||0)+s.total);
+  const low=db.products.filter(p=>p.stock<=p.reorder);
+  const exp=db.products.filter(p=>p.stock>0&&daysTo(p.expiry)<=db.settings.expiryDays).sort((a,b)=>daysTo(a.expiry)-daysTo(b.expiry));
+  const invVal=sum(db.products,p=>p.stock*p.cost);
+  const empty=!db.products.length;
+  return `<h2>Dashboard</h2>
+  ${empty?`<div class="card"><b>Welcome!</b> No products yet. <button class="b sm" onclick="loadSample()">Load sample products</button> or go to Products to add your own.</div>`:''}
+  <div class="grid">
+    <div class="stat"><small>Today's sales</small><b>${money(rev)}</b><div class="mu">${ss.length} invoices</div></div>
+    <div class="stat"><small>Today's profit</small><b>${money(profit)}</b></div>
+    <div class="stat"><small>Stock value (at cost)</small><b>${money(invVal)}</b><div class="mu">${db.products.length} products</div></div>
+    <div class="stat"><small>Low / out of stock</small><b>${low.length}</b></div>
+    <div class="stat"><small>Expiring / expired</small><b>${exp.length}</b></div>
+  </div>
+  <div class="card"><h3>Today by payment method</h3>${Object.keys(byM).length?METHODS.filter(m=>byM[m]).map(m=>`<div class="tot"><span>${m}</span><b>${money(byM[m])}</b></div>`).join(''):'<span class="mu">No sales today yet.</span>'}</div>
+  <div class="card"><h3>⚠ Expiry alerts (within ${db.settings.expiryDays} days)</h3>${exp.length?`<div class="tw"><table><tr><th>Product</th><th>Batch</th><th>Stock</th><th>Expiry</th></tr>${exp.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.batch)}</td><td>${p.stock}</td><td>${expBadge(p.expiry)}</td></tr>`).join('')}</table></div>`:'<span class="mu">Nothing expiring soon.</span>'}</div>
+  <div class="card"><h3>📦 Low stock</h3>${low.length?`<div class="tw"><table><tr><th>Product</th><th>Stock</th><th>Reorder level</th></tr>${low.map(p=>`<tr><td>${esc(p.name)}</td><td>${stockBadge(p)}</td><td>${p.reorder}</td></tr>`).join('')}</table></div>`:'<span class="mu">All good.</span>'}</div>`;
+};
+
+/* ---------- POS ---------- */
+views.pos=()=>`<h2>Billing</h2><div class="pos">
+  <div class="card"><input id="q" placeholder="Search name / brand / SKU / ingredient…" oninput="posSearch()"><div id="posResults"></div></div>
+  <div class="card" id="cartBox"></div></div>`;
+after.pos=()=>{posSearch();renderCart();const q=$('#q');if(q)q.focus()};
+function posSearch(){
+  const q=($('#q').value||'').toLowerCase().trim();
+  let list=db.products.filter(p=>!q||[p.name,p.brand,p.sku,p.ingredients,p.category].join(' ').toLowerCase().includes(q)).slice(0,40);
+  $('#posResults').innerHTML=list.length?list.map(p=>{
+    const expd=daysTo(p.expiry)<0,dis=p.stock<=0||expd;
+    return `<div class="item ${dis?'dis':''}" ${dis?'':`onclick="addCart('${p.id}')"`}><div><b>${esc(p.name)}</b><br><small>${esc(p.brand)} · ${esc(p.category)} · Exp: ${esc(p.expiry||'-')}</small></div><div class="right"><b>${money(p.price)}</b><br><small>${expd?'EXPIRED':p.stock<=0?'Out of stock':'Stock '+p.stock}</small></div></div>`}).join(''):'<p class="mu">No products found.</p>';
+}
+function addCart(id){
+  const p=db.products.find(x=>x.id===id),c=cart.find(x=>x.id===id);
+  if(c){if(c.qty+1>p.stock){alert('Only '+p.stock+' in stock');return}c.qty++}else cart.push({id,qty:1});
+  renderCart();
+}
+function setQty(id,v){const p=db.products.find(x=>x.id===id),c=cart.find(x=>x.id===id);v=Math.floor(+v||0);if(v<=0){cart=cart.filter(x=>x.id!==id)}else{if(v>p.stock){alert('Only '+p.stock+' in stock');v=p.stock}c.qty=v}renderCart()}
+function calc(){const sub=sum(cart,c=>db.products.find(p=>p.id===c.id).price*c.qty);const disc=Math.min(Math.max(+pos.disc||0,0),sub);return{sub,disc,total:sub-disc}}
+function renderCart(){
+  const t=calc();
+  $('#cartBox').innerHTML=`<h3>Cart</h3>
+  ${cart.length?cart.map(c=>{const p=db.products.find(x=>x.id===c.id);return `<div class="cl"><div class="n"><b>${esc(p.name)}</b><br><small class="mu">${money(p.price)} each</small></div><button class="b g sm" onclick="setQty('${c.id}',${c.qty-1})">−</button><input type="number" value="${c.qty}" min="1" onchange="setQty('${c.id}',this.value)"><button class="b g sm" onclick="setQty('${c.id}',${c.qty+1})">+</button><b style="width:70px;text-align:right">${money(p.price*c.qty)}</b></div>`}).join(''):'<p class="mu">Click a product to add it.</p>'}
+  <div class="row"><div><label>Customer name</label><input value="${esc(pos.name)}" oninput="pos.name=this.value"></div><div><label>Phone</label><input value="${esc(pos.phone)}" oninput="pos.phone=this.value"></div></div>
+  <div class="row"><div><label>Discount (৳)</label><input type="number" min="0" value="${esc(pos.disc)}" oninput="pos.disc=this.value;updTotals()"></div>
+  <div><label>Payment method</label><select onchange="pos.method=this.value;renderCart()">${METHODS.map(m=>`<option ${pos.method===m?'selected':''}>${m}</option>`).join('')}</select></div></div>
+  ${pos.method==='Cash'?`<label>Cash received (৳)</label><input type="number" min="0" value="${esc(pos.paid)}" oninput="pos.paid=this.value;updTotals()">`:`<label>${pos.method==='bKash'?'bKash TrxID (required)':pos.method==='Bank Transfer'?'Bank reference no. (required)':'Card approval code / last 4 digits'}</label><input value="${esc(pos.txn)}" oninput="pos.txn=this.value">`}
+  <div id="totals" style="margin-top:10px"></div>
+  <div class="row" style="margin-top:10px"><button class="b" onclick="completeSale()" ${cart.length?'':'disabled'}>Complete sale</button><button class="b g auto" onclick="clearCart()">Clear</button></div>`;
+  updTotals();
+}
+function updTotals(){
+  const t=calc(),el=$('#totals');if(!el)return;
+  let h=`<div class="tot"><span>Subtotal</span><span>${money(t.sub)}</span></div><div class="tot"><span>Discount</span><span>−${money(t.disc)}</span></div><div class="tot big"><span>Total</span><span>${money(t.total)}</span></div>`;
+  if(pos.method==='Cash'&&pos.paid!==''){const ch=(+pos.paid||0)-t.total;h+=`<div class="tot"><span>${ch>=0?'Change':'Short by'}</span><b style="color:${ch>=0?'var(--grn)':'var(--red)'}">${money(Math.abs(ch))}</b></div>`}
+  el.innerHTML=h;
+}
+function clearCart(){cart=[];pos={disc:'',name:'',phone:'',method:'Cash',txn:'',paid:''};renderCart()}
+function completeSale(){
+  if(!cart.length)return;
+  for(const c of cart){const p=db.products.find(x=>x.id===c.id);if(!p||c.qty>p.stock){alert('Not enough stock for '+(p?p.name:'item'));return}if(daysTo(p.expiry)<0){alert(p.name+' is expired');return}}
+  const t=calc();
+  if((pos.method==='bKash'||pos.method==='Bank Transfer')&&!pos.txn.trim()){alert('Please enter the transaction / reference ID');return}
+  if(pos.method==='Cash'&&pos.paid!==''&&(+pos.paid)<t.total&&!confirm('Cash received is less than total. Continue?'))return;
+  const s={id:uid(),inv:'INV-'+String(db.settings.inv++).padStart(5,'0'),date:today(),ts:Date.now(),
+    items:cart.map(c=>{const p=db.products.find(x=>x.id===c.id);return{id:p.id,name:p.name,qty:c.qty,price:p.price,cost:p.cost,batch:p.batch}}),
+    sub:t.sub,disc:t.disc,total:t.total,method:pos.method,txn:pos.txn.trim(),paid:pos.method==='Cash'?(+pos.paid||t.total):t.total,
+    cust:{name:pos.name.trim(),phone:pos.phone.trim()},status:'ok'};
+  cart.forEach(c=>{db.products.find(x=>x.id===c.id).stock-=c.qty});
+  db.sales.push(s);save();
+  cart=[];pos={disc:'',name:'',phone:'',method:'Cash',txn:'',paid:''};
+  render();showInvoice(s.id);
+}
+function showInvoice(id){
+  const s=db.sales.find(x=>x.id===id),st=db.settings;
+  showModal(`<div id="printArea" style="font-size:13px">
+    <div style="text-align:center"><h3 style="margin:0">${esc(st.shop)}</h3><div class="mu">${esc(st.address)} ${esc(st.phone)}</div></div><hr>
+    <div class="tot"><span>Invoice: <b>${esc(s.inv)}</b></span><span>${new Date(s.ts).toLocaleString()}</span></div>
+    ${s.cust.name||s.cust.phone?`<div>Customer: ${esc(s.cust.name)} ${esc(s.cust.phone)}</div>`:''}
+    ${s.status==='void'?'<div class="badge bg-r">VOID</div>':''}
+    <table style="margin-top:8px"><tr><th>Item</th><th>Qty</th><th class="right">Price</th><th class="right">Total</th></tr>
+    ${s.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${i.qty}</td><td class="right">${money(i.price)}</td><td class="right">${money(i.price*i.qty)}</td></tr>`).join('')}</table>
+    <div class="tot"><span>Subtotal</span><span>${money(s.sub)}</span></div>
+    <div class="tot"><span>Discount</span><span>−${money(s.disc)}</span></div>
+    <div class="tot big"><span>Total</span><span>${money(s.total)}</span></div>
+    <div class="tot"><span>Paid by</span><span>${esc(s.method)}${s.txn?' ('+esc(s.txn)+')':''}</span></div>
+    ${s.method==='Cash'&&s.paid>s.total?`<div class="tot"><span>Change</span><span>${money(s.paid-s.total)}</span></div>`:''}
+    <p style="text-align:center" class="mu">Thank you! Please check expiry and keep products as directed.</p></div>
+    <div class="row" style="margin-top:12px"><button class="b" onclick="window.print()">Print</button><button class="b g" onclick="closeModal()">Close</button></div>`);
+}
+
+/* ---------- products ---------- */
+views.products=()=>`<h2>Products</h2><div class="card"><div class="row">
+  <div style="flex:2"><input id="pq" placeholder="Search…" value="${esc(prodQ)}" oninput="prodQ=this.value;drawProducts()"></div>
+  <div><select onchange="prodF=this.value;drawProducts()">${[['all','All'],['low','Low / out of stock'],['exp','Expiring soon'],['expd','Expired']].map(o=>`<option value="${o[0]}" ${prodF===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>
+  <div class="auto"><button class="b" onclick="editProduct()">+ Add product</button></div></div></div>
+  <div class="card tw" id="prodTable"></div>`;
+after.products=()=>drawProducts();
+function drawProducts(){
+  const q=prodQ.toLowerCase();
+  let l=db.products.filter(p=>!q||[p.name,p.brand,p.sku,p.ingredients,p.category,p.batch].join(' ').toLowerCase().includes(q));
+  if(prodF==='low')l=l.filter(p=>p.stock<=p.reorder);
+  if(prodF==='exp')l=l.filter(p=>daysTo(p.expiry)>=0&&daysTo(p.expiry)<=db.settings.expiryDays);
+  if(prodF==='expd')l=l.filter(p=>daysTo(p.expiry)<0);
+  $('#prodTable').innerHTML=l.length?`<table><tr><th>Product</th><th>Category</th><th>Batch</th><th>Expiry</th><th>Stock</th><th>Cost</th><th>Price</th><th></th></tr>${l.map(p=>`<tr><td><b>${esc(p.name)}</b><br><small class="mu">${esc(p.brand)} ${p.sku?'· '+esc(p.sku):''}</small></td><td>${esc(p.category)}<br><small class="mu">${esc(p.skin)}</small></td><td>${esc(p.batch)}</td><td>${expBadge(p.expiry)}</td><td>${stockBadge(p)}</td><td>${money(p.cost)}</td><td>${money(p.price)}</td><td style="white-space:nowrap"><button class="b g sm" onclick="editProduct('${p.id}')">Edit</button> <button class="b r sm" onclick="delProduct('${p.id}')">Del</button></td></tr>`).join('')}</table>`:'<p class="mu">No products match.</p>';
+}
+function editProduct(id){
+  const p=id?db.products.find(x=>x.id===id):{name:'',brand:'',sku:'',category:'Cleanser',skin:'All',ingredients:'',batch:'',expiry:'',cost:'',price:'',stock:0,reorder:5};
+  showModal(`<h3>${id?'Edit':'Add'} product</h3>
+  <label>Name *</label><input id="f_name" value="${esc(p.name)}">
+  <div class="row"><div><label>Brand</label><input id="f_brand" value="${esc(p.brand)}"></div><div><label>SKU / barcode</label><input id="f_sku" value="${esc(p.sku)}"></div></div>
+  <div class="row"><div><label>Category</label><select id="f_cat">${CATS.map(c=>`<option ${p.category===c?'selected':''}>${c}</option>`).join('')}</select></div><div><label>Skin type</label><select id="f_skin">${SKIN.map(c=>`<option ${p.skin===c?'selected':''}>${c}</option>`).join('')}</select></div></div>
+  <label>Key ingredients</label><input id="f_ing" value="${esc(p.ingredients)}" placeholder="e.g. Salicylic acid, Niacinamide">
+  <div class="row"><div><label>Batch no.</label><input id="f_batch" value="${esc(p.batch)}"></div><div><label>Expiry date</label><input type="date" id="f_exp" value="${esc(p.expiry)}"></div></div>
+  <div class="row"><div><label>Cost price (৳) *</label><input type="number" min="0" id="f_cost" value="${p.cost}"></div><div><label>Selling price (৳) *</label><input type="number" min="0" id="f_price" value="${p.price}"></div></div>
+  <div class="row"><div><label>Stock qty</label><input type="number" min="0" id="f_stock" value="${p.stock}"></div><div><label>Reorder level</label><input type="number" min="0" id="f_re" value="${p.reorder}"></div></div>
+  <div class="row" style="margin-top:14px"><button class="b" onclick="saveProduct('${id||''}')">Save</button><button class="b g" onclick="closeModal()">Cancel</button></div>`);
+}
+function saveProduct(id){
+  const v=k=>$('#'+k).value;
+  const name=v('f_name').trim();if(!name){alert('Name is required');return}
+  if(v('f_cost')===''||v('f_price')===''){alert('Cost and selling price are required');return}
+  const o={name,brand:v('f_brand').trim(),sku:v('f_sku').trim(),category:v('f_cat'),skin:v('f_skin'),ingredients:v('f_ing').trim(),batch:v('f_batch').trim(),expiry:v('f_exp'),cost:+v('f_cost'),price:+v('f_price'),stock:Math.max(0,Math.floor(+v('f_stock')||0)),reorder:Math.max(0,Math.floor(+v('f_re')||0))};
+  if(id)Object.assign(db.products.find(x=>x.id===id),o);else db.products.push(Object.assign({id:uid()},o));
+  save();closeModal();render();
+}
+function delProduct(id){const p=db.products.find(x=>x.id===id);if(confirm('Delete "'+p.name+'"? Past sales are kept.')){db.products=db.products.filter(x=>x.id!==id);save();render()}}
+
+/* ---------- stock in ---------- */
+views.stockin=()=>`<h2>Stock In (Purchase)</h2><div class="card">
+  <label>Product</label><select id="s_p">${db.products.map(p=>`<option value="${p.id}">${esc(p.name)} (stock ${p.stock})</option>`).join('')}</select>
+  <div class="row"><div><label>Quantity received *</label><input type="number" min="1" id="s_q"></div><div><label>Cost price per unit (৳)</label><input type="number" min="0" id="s_c" placeholder="leave blank to keep current"></div></div>
+  <div class="row"><div><label>New batch no.</label><input id="s_b"></div><div><label>New batch expiry</label><input type="date" id="s_e"></div></div>
+  <div class="row"><div><label>Supplier</label><input id="s_s"></div><div><label>Paid via</label><select id="s_m">${METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div></div>
+  <div style="margin-top:12px"><button class="b" onclick="stockIn()" ${db.products.length?'':'disabled'}>Add to stock</button></div>
+  <p class="mu">Batch and expiry shown on the product will update to the newly received batch.</p></div>
+  <div class="card tw"><h3>Recent purchases</h3>${db.purchases.length?`<table><tr><th>Date</th><th>Product</th><th>Qty</th><th>Cost</th><th>Supplier</th><th>Batch / Expiry</th></tr>${db.purchases.slice(-20).reverse().map(x=>`<tr><td>${x.date}</td><td>${esc(x.name)}</td><td>${x.qty}</td><td>${money(x.cost)}</td><td>${esc(x.supplier)}</td><td>${esc(x.batch)} ${esc(x.expiry)}</td></tr>`).join('')}</table>`:'<span class="mu">None yet.</span>'}</div>`;
+function stockIn(){
+  const p=db.products.find(x=>x.id===$('#s_p').value),q=Math.floor(+$('#s_q').value||0);
+  if(!p||q<=0){alert('Enter a valid quantity');return}
+  const c=$('#s_c').value===''?p.cost:+$('#s_c').value,b=$('#s_b').value.trim(),e=$('#s_e').value;
+  p.stock+=q;p.cost=c;if(b)p.batch=b;if(e)p.expiry=e;
+  db.purchases.push({id:uid(),date:today(),pid:p.id,name:p.name,qty:q,cost:c,supplier:$('#s_s').value.trim(),method:$('#s_m').value,batch:b,expiry:e});
+  save();render();
+}
+
+/* ---------- sales ---------- */
+views.sales=()=>`<h2>Sales</h2><div class="card"><div class="row">
+  <div><label>From</label><input type="date" value="${salesF.from}" onchange="salesF.from=this.value;drawSales()"></div>
+  <div><label>To</label><input type="date" value="${salesF.to}" onchange="salesF.to=this.value;drawSales()"></div>
+  <div><label>Search invoice / customer</label><input value="${esc(salesF.q)}" oninput="salesF.q=this.value;drawSales()"></div></div></div>
+  <div class="card tw" id="salesTable"></div>`;
+after.sales=()=>drawSales();
+function drawSales(){
+  const q=salesF.q.toLowerCase();
+  const l=db.sales.filter(s=>s.date>=salesF.from&&s.date<=salesF.to&&(!q||[s.inv,s.cust.name,s.cust.phone,s.txn].join(' ').toLowerCase().includes(q))).slice().reverse();
+  const ok=l.filter(s=>s.status!=='void');
+  $('#salesTable').innerHTML=`<div class="tot"><span>${ok.length} invoices</span><b>${money(sum(ok,s=>s.total))}</b></div>`+(l.length?`<table><tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Method</th><th class="right">Total</th><th></th></tr>${l.map(s=>`<tr><td>${esc(s.inv)} ${s.status==='void'?'<span class="badge bg-r">VOID</span>':''}</td><td>${s.date}</td><td>${esc(s.cust.name)} <small class="mu">${esc(s.cust.phone)}</small></td><td>${esc(s.method)}<br><small class="mu">${esc(s.txn)}</small></td><td class="right">${money(s.total)}</td><td style="white-space:nowrap"><button class="b g sm" onclick="showInvoice('${s.id}')">View</button> ${s.status==='void'?'':`<button class="b r sm" onclick="voidSale('${s.id}')">Void</button>`}</td></tr>`).join('')}</table>`:'<p class="mu">No sales in this range.</p>');
+}
+function voidSale(id){
+  const s=db.sales.find(x=>x.id===id);
+  if(!confirm('Void '+s.inv+'? Stock will be restored.'))return;
+  s.items.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p)p.stock+=i.qty});
+  s.status='void';save();render();
+}
+
+/* ---------- customers ---------- */
+views.customers=()=>{
+  const m={};
+  validSales().forEach(s=>{const k=s.cust.phone||s.cust.name;if(!k)return;const c=m[k]||(m[k]={name:s.cust.name,phone:s.cust.phone,visits:0,total:0,last:'',items:{}});c.visits++;c.total+=s.total;if(s.date>c.last)c.last=s.date;if(s.cust.name)c.name=s.cust.name;s.items.forEach(i=>c.items[i.name]=(c.items[i.name]||0)+i.qty)});
+  const l=Object.values(m).sort((a,b)=>b.total-a.total);
+  return `<h2>Customers</h2><div class="card tw">${l.length?`<table><tr><th>Name</th><th>Phone</th><th>Visits</th><th>Total spent</th><th>Last visit</th><th>Usually buys</th></tr>${l.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${c.visits}</td><td>${money(c.total)}</td><td>${c.last}</td><td><small>${esc(Object.entries(c.items).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(', '))}</small></td></tr>`).join('')}</table>`:'<p class="mu">Customers appear here when you enter a name or phone while billing.</p>'}</div>`;
+};
+
+/* ---------- reports & settings ---------- */
+views.reports=()=>{
+  const ss=validSales().filter(s=>s.date>=rep.from&&s.date<=rep.to);
+  const rev=sum(ss,s=>s.total),disc=sum(ss,s=>s.disc),profit=sum(ss,profitOf);
+  const byM={},top={};
+  ss.forEach(s=>{byM[s.method]=(byM[s.method]||0)+s.total;s.items.forEach(i=>{const t=top[i.name]||(top[i.name]={q:0,r:0});t.q+=i.qty;t.r+=i.qty*i.price})});
+  const topL=Object.entries(top).sort((a,b)=>b[1].q-a[1].q).slice(0,10);
+  const st=db.settings;
+  return `<h2>Reports & Settings</h2>
+  <div class="card"><div class="row"><div><label>From</label><input type="date" value="${rep.from}" onchange="rep.from=this.value;render()"></div><div><label>To</label><input type="date" value="${rep.to}" onchange="rep.to=this.value;render()"></div></div></div>
+  <div class="grid"><div class="stat"><small>Revenue</small><b>${money(rev)}</b><div class="mu">${ss.length} invoices</div></div><div class="stat"><small>Profit</small><b>${money(profit)}</b></div><div class="stat"><small>Discounts given</small><b>${money(disc)}</b></div></div>
+  <div class="card"><h3>By payment method</h3>${METHODS.map(m=>`<div class="tot"><span>${m}</span><b>${money(byM[m]||0)}</b></div>`).join('')}</div>
+  <div class="card tw"><h3>Top selling products</h3>${topL.length?`<table><tr><th>Product</th><th>Qty</th><th class="right">Revenue</th></tr>${topL.map(t=>`<tr><td>${esc(t[0])}</td><td>${t[1].q}</td><td class="right">${money(t[1].r)}</td></tr>`).join('')}</table>`:'<span class="mu">No data.</span>'}</div>
+  <div class="card"><h3>Export & backup</h3><div class="row">
+    <button class="b g" onclick="exportSales()">Sales CSV</button><button class="b g" onclick="exportProducts()">Products CSV</button>
+    <button class="b" onclick="backup()">Download full backup</button>
+    <div><label>Restore from backup file</label><input type="file" accept=".json" onchange="restore(this)"></div></div>
+    <p class="mu">Data is stored in this browser on this computer. Take a backup regularly.</p></div>
+  <div class="card"><h3>Shop settings</h3>
+    <div class="row"><div><label>Shop name</label><input id="st_n" value="${esc(st.shop)}"></div><div><label>Phone</label><input id="st_p" value="${esc(st.phone)}"></div></div>
+    <label>Address</label><input id="st_a" value="${esc(st.address)}">
+    <label>Expiry alert (days before expiry)</label><input type="number" min="1" id="st_e" value="${st.expiryDays}">
+    <div style="margin-top:12px"><button class="b" onclick="saveSettings()">Save settings</button></div></div>`;
+};
+function saveSettings(){const s=db.settings;s.shop=$('#st_n').value.trim()||'My Derma Shop';s.phone=$('#st_p').value.trim();s.address=$('#st_a').value.trim();s.expiryDays=Math.max(1,+$('#st_e').value||90);save();alert('Saved');render()}
+function exportSales(){const r=[['Invoice','Date','Customer','Phone','Method','Txn ID','Subtotal','Discount','Total','Profit','Status']];db.sales.forEach(s=>r.push([s.inv,s.date,s.cust.name,s.cust.phone,s.method,s.txn,s.sub,s.disc,s.total,profitOf(s),s.status]));download('sales-'+today()+'.csv',csv(r),'text/csv')}
+function exportProducts(){const r=[['Name','Brand','SKU','Category','Skin type','Ingredients','Batch','Expiry','Stock','Cost','Price']];db.products.forEach(p=>r.push([p.name,p.brand,p.sku,p.category,p.skin,p.ingredients,p.batch,p.expiry,p.stock,p.cost,p.price]));download('products-'+today()+'.csv',csv(r),'text/csv')}
+function backup(){download('dermapos-backup-'+today()+'.json',JSON.stringify(db),'application/json')}
+function restore(inp){
+  const f=inp.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.products||!d.sales)throw 0;if(!confirm('This will replace all current data. Continue?'))return;db=Object.assign(defaults(),d);save();render();alert('Restored')}catch(e){alert('Invalid backup file')}};r.readAsText(f);
+}
+function loadSample(){
+  const S=[['Gentle Foaming Cleanser','CeraVe','Cleanser','Sensitive','Ceramides, Hyaluronic acid',60,950,1250],['Salicylic Acid 2% Gel','Derma Co','Acne Treatment','Acne-prone','Salicylic acid',45,420,650],['Niacinamide 10% Serum','Minimalist','Serum','Oily','Niacinamide, Zinc',40,480,720],['Sunscreen SPF 50 PA++++','La Roche-Posay','Sunscreen','All','Avobenzone, Mexoryl',25,1350,1800],['Ceramide Moisturizing Cream','Cetaphil','Moisturizer','Dry','Ceramides, Glycerin',30,780,1050],['Adapalene 0.1% Gel','Generic','Medicated Cream','Acne-prone','Adapalene',50,150,260],['Retinol 0.3% Night Serum','Derma Co','Anti-aging','All','Retinol',20,700,990],['Ketoconazole 2% Shampoo','Generic','Hair & Scalp','All','Ketoconazole',35,220,340]];
+  db.products=S.map((s,i)=>({id:uid()+i,name:s[0],brand:s[1],sku:'SKU'+(100+i),category:s[2],skin:s[3],ingredients:s[4],batch:'B'+(2601+i),expiry:addDays(i===1?30:i===5?-5:300+i*20),cost:s[6],price:s[7],stock:s[5]-(i===3?22:0),reorder:5}));
+  save();render();
+}
+render();
+</script>
+</body>
+</html>
